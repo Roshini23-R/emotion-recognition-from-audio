@@ -1,0 +1,54 @@
+import librosa, os, numpy as np
+from sklearn.model_selection import train_test_split
+from tensorflow.keras.utils import to_categorical
+from tensorflow.keras.models import Sequential
+from tensorflow.keras.layers import LSTM, Dense, Dropout
+
+# 🎵 Feature extraction
+def extract_features(file):
+    audio, sr = librosa.load(file, duration=3, offset=0.5)
+    mfcc = librosa.feature.mfcc(y=audio, sr=sr, n_mfcc=40)
+    return np.mean(mfcc.T, axis=0)
+
+emotions = {'01':'neutral','02':'calm','03':'happy','04':'sad',
+             '05':'angry','06':'fearful','07':'disgust','08':'surprised'}
+
+X, y = [], []
+base_dir = r"C:\Users\paava\OneDrive\Desktop\py\ml\rose"
+
+# Iterate through all Actor folders
+for actor_folder in os.listdir(base_dir):
+    if actor_folder.startswith("Actor_"):
+        actor_path = os.path.join(base_dir, actor_folder)
+        if os.path.isdir(actor_path):
+            for file in os.listdir(actor_path):
+                if file.endswith(".wav"):
+                    file_path = os.path.join(actor_path, file)
+                    try:
+                        emotion_code = file.split("-")[2]
+                        if emotion_code in emotions:
+                            features = extract_features(file_path)
+                            X.append(features)
+                            y.append(int(emotion_code) - 1)
+                    except IndexError:
+                        continue  # Skip files that don't match the expected format
+
+X, y = np.array(X), to_categorical(np.array(y))
+X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42)
+
+model = Sequential([
+    LSTM(128, input_shape=(40,1), return_sequences=False),
+    Dropout(0.3),
+    Dense(64, activation='relu'),
+    Dropout(0.3),
+    Dense(8, activation='softmax')
+])
+
+model.compile(loss='categorical_crossentropy', optimizer='adam', metrics=['accuracy'])
+model.fit(np.expand_dims(X_train, -1), y_train, epochs=30, batch_size=32, validation_split=0.2)
+
+loss, acc = model.evaluate(np.expand_dims(X_test, -1), y_test)
+print(f"Test Accuracy: {acc*100:.2f}%")
+
+
+output:
